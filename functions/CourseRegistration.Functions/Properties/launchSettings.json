@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "CourseRegistration_Functions": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 7265",
+      "launchBrowser": false
+    }
+  }
+}
