@@ -1,0 +1,8 @@
+{
+  "registrationId": "TEST-SEAT-1",
+  "studentId": "STU-111",
+  "semester": "2026-FALL",
+  "decisions": [
+    { "itemNo": 1, "courseId": "SE4480", "sectionId": "01", "approved": true, "reason": null, "credits": 3, "conflictsWith": null }
+  ]
+}
