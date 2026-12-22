@@ -1,0 +1,13 @@
+{
+  "registrationId": "TEST-T7",
+  "studentId": "STU-106",
+  "semester": "2026-FALL",
+  "evaluations": [
+    { "itemNo": 1, "courseId": "SE4458", "sectionId": "01", "eligible": true, "reason": null, "credits": 3,
+      "schedule": [ { "day": "MON", "start": "09:00", "end": "12:00" } ], "missingPrerequisites": [] },
+    { "itemNo": 2, "courseId": "SE4490", "sectionId": "01", "eligible": true, "reason": null, "credits": 4,
+      "schedule": [ { "day": "MON", "start": "10:00", "end": "13:00" } ], "missingPrerequisites": [] },
+    { "itemNo": 3, "courseId": "SE4402", "sectionId": "02", "eligible": true, "reason": null, "credits": 3,
+      "schedule": [ { "day": "THU", "start": "11:00", "end": "14:00" } ], "missingPrerequisites": [] }
+  ]
+}
