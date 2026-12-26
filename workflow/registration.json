@@ -1,0 +1,513 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "functionBaseUrl": {
+        "type": "String",
+        "defaultValue": "https://REPLACE-WITH-FUNCTION-APP-DEFAULT-DOMAIN/api"
+      },
+      "functionKey": {
+        "type": "SecureString",
+        "defaultValue": ""
+      }
+    },
+    "triggers": {
+      "When_a_registration_file_is_uploaded": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "eventType": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "Initialize_evaluations": {
+        "type": "InitializeVariable",
+        "runAfter": {},
+        "inputs": {
+          "variables": [
+            {
+              "name": "evaluations",
+              "type": "array",
+              "value": []
+            }
+          ]
+        }
+      },
+      "Process_registration": {
+        "type": "Scope",
+        "runAfter": {
+          "Initialize_evaluations": [
+            "Succeeded"
+          ]
+        },
+        "actions": {
+          "ParseRequest": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@{parameters('functionBaseUrl')}/ParseRequest",
+              "headers": {
+                "Content-Type": "application/json",
+                "x-functions-key": "@parameters('functionKey')"
+              },
+              "body": {
+                "blobUrl": "@triggerBody()?['data']?['url']",
+                "workflowRunId": "@workflow()['run']['name']"
+              },
+              "retryPolicy": {
+                "type": "exponential",
+                "count": 3,
+                "interval": "PT5S",
+                "minimumInterval": "PT5S",
+                "maximumInterval": "PT1M"
+              }
+            },
+            "runAfter": {}
+          },
+          "Is_duplicate": {
+            "type": "If",
+            "runAfter": {
+              "ParseRequest": [
+                "Succeeded"
+              ]
+            },
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@body('ParseRequest')?['isDuplicate']",
+                    true
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "Terminate_duplicate": {
+                "type": "Terminate",
+                "runAfter": {},
+                "inputs": {
+                  "runStatus": "Succeeded"
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            }
+          },
+          "Is_valid": {
+            "type": "If",
+            "runAfter": {
+              "Is_duplicate": [
+                "Succeeded"
+              ]
+            },
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@body('ParseRequest')?['isValid']",
+                    true
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "Student_checks_in_parallel": {
+                "type": "Scope",
+                "runAfter": {},
+                "actions": {
+                  "CheckEligibility": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('functionBaseUrl')}/CheckEligibility",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "x-functions-key": "@parameters('functionKey')"
+                      },
+                      "body": {
+                        "registrationId": "@body('ParseRequest')?['registrationId']",
+                        "studentId": "@body('ParseRequest')?['studentId']"
+                      },
+                      "retryPolicy": {
+                        "type": "exponential",
+                        "count": 3,
+                        "interval": "PT5S",
+                        "minimumInterval": "PT5S",
+                        "maximumInterval": "PT1M"
+                      }
+                    },
+                    "runAfter": {}
+                  },
+                  "CheckTuition": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('functionBaseUrl')}/CheckTuition",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "x-functions-key": "@parameters('functionKey')"
+                      },
+                      "body": {
+                        "registrationId": "@body('ParseRequest')?['registrationId']",
+                        "studentId": "@body('ParseRequest')?['studentId']"
+                      },
+                      "retryPolicy": {
+                        "type": "exponential",
+                        "count": 3,
+                        "interval": "PT5S",
+                        "minimumInterval": "PT5S",
+                        "maximumInterval": "PT1M"
+                      }
+                    },
+                    "runAfter": {}
+                  }
+                }
+              },
+              "Both_checks_passed": {
+                "type": "If",
+                "runAfter": {
+                  "Student_checks_in_parallel": [
+                    "Succeeded"
+                  ]
+                },
+                "expression": {
+                  "and": [
+                    {
+                      "equals": [
+                        "@body('CheckEligibility')?['passed']",
+                        true
+                      ]
+                    },
+                    {
+                      "equals": [
+                        "@body('CheckTuition')?['passed']",
+                        true
+                      ]
+                    }
+                  ]
+                },
+                "actions": {
+                  "For_each_course": {
+                    "type": "Foreach",
+                    "runAfter": {},
+                    "foreach": "@body('ParseRequest')?['courses']",
+                    "actions": {
+                      "EvaluateCourse": {
+                        "type": "Http",
+                        "inputs": {
+                          "method": "POST",
+                          "uri": "@{parameters('functionBaseUrl')}/EvaluateCourse",
+                          "headers": {
+                            "Content-Type": "application/json",
+                            "x-functions-key": "@parameters('functionKey')"
+                          },
+                          "body": {
+                            "registrationId": "@body('ParseRequest')?['registrationId']",
+                            "studentId": "@body('ParseRequest')?['studentId']",
+                            "semester": "@body('ParseRequest')?['semester']",
+                            "course": "@item()"
+                          },
+                          "retryPolicy": {
+                            "type": "exponential",
+                            "count": 3,
+                            "interval": "PT5S",
+                            "minimumInterval": "PT5S",
+                            "maximumInterval": "PT1M"
+                          }
+                        },
+                        "runAfter": {}
+                      },
+                      "Append_evaluation": {
+                        "type": "AppendToArrayVariable",
+                        "runAfter": {
+                          "EvaluateCourse": [
+                            "Succeeded"
+                          ]
+                        },
+                        "inputs": {
+                          "name": "evaluations",
+                          "value": "@body('EvaluateCourse')"
+                        }
+                      }
+                    }
+                  },
+                  "ResolveConflicts": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('functionBaseUrl')}/ResolveConflicts",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "x-functions-key": "@parameters('functionKey')"
+                      },
+                      "body": {
+                        "registrationId": "@body('ParseRequest')?['registrationId']",
+                        "studentId": "@body('ParseRequest')?['studentId']",
+                        "semester": "@body('ParseRequest')?['semester']",
+                        "evaluations": "@variables('evaluations')"
+                      },
+                      "retryPolicy": {
+                        "type": "exponential",
+                        "count": 3,
+                        "interval": "PT5S",
+                        "minimumInterval": "PT5S",
+                        "maximumInterval": "PT1M"
+                      }
+                    },
+                    "runAfter": {
+                      "For_each_course": [
+                        "Succeeded"
+                      ]
+                    }
+                  },
+                  "CommitRegistration": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('functionBaseUrl')}/CommitRegistration",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "x-functions-key": "@parameters('functionKey')"
+                      },
+                      "body": {
+                        "registrationId": "@body('ParseRequest')?['registrationId']",
+                        "studentId": "@body('ParseRequest')?['studentId']",
+                        "semester": "@body('ParseRequest')?['semester']",
+                        "decisions": "@body('ResolveConflicts')?['decisions']"
+                      },
+                      "retryPolicy": {
+                        "type": "exponential",
+                        "count": 3,
+                        "interval": "PT5S",
+                        "minimumInterval": "PT5S",
+                        "maximumInterval": "PT1M"
+                      }
+                    },
+                    "runAfter": {
+                      "ResolveConflicts": [
+                        "Succeeded"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "actions": {
+                    "Reject_ineligible_student": {
+                      "type": "Http",
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "@{parameters('functionBaseUrl')}/CommitRegistration",
+                        "headers": {
+                          "Content-Type": "application/json",
+                          "x-functions-key": "@parameters('functionKey')"
+                        },
+                        "body": {
+                          "registrationId": "@body('ParseRequest')?['registrationId']",
+                          "studentId": "@body('ParseRequest')?['studentId']",
+                          "semester": "@body('ParseRequest')?['semester']",
+                          "requestRejectionReason": "@if(and(not(body('CheckEligibility')?['passed']), not(body('CheckTuition')?['passed']), not(equals(body('CheckEligibility')?['reason'], body('CheckTuition')?['reason']))), concat(body('CheckEligibility')?['reason'], '; ', body('CheckTuition')?['reason']), if(not(body('CheckEligibility')?['passed']), body('CheckEligibility')?['reason'], body('CheckTuition')?['reason']))",
+                          "courses": "@body('ParseRequest')?['courses']"
+                        },
+                        "retryPolicy": {
+                          "type": "exponential",
+                          "count": 3,
+                          "interval": "PT5S",
+                          "minimumInterval": "PT5S",
+                          "maximumInterval": "PT1M"
+                        }
+                      },
+                      "runAfter": {}
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Reject_invalid_request": {
+                  "type": "Http",
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{parameters('functionBaseUrl')}/CommitRegistration",
+                    "headers": {
+                      "Content-Type": "application/json",
+                      "x-functions-key": "@parameters('functionKey')"
+                    },
+                    "body": {
+                      "registrationId": "@body('ParseRequest')?['registrationId']",
+                      "studentId": "@body('ParseRequest')?['studentId']",
+                      "semester": "@body('ParseRequest')?['semester']",
+                      "requestRejectionReason": "@{join(body('ParseRequest')?['validationErrors'], ', ')}",
+                      "courses": "@body('ParseRequest')?['courses']"
+                    },
+                    "retryPolicy": {
+                      "type": "exponential",
+                      "count": 3,
+                      "interval": "PT5S",
+                      "minimumInterval": "PT5S",
+                      "maximumInterval": "PT1M"
+                    }
+                  },
+                  "runAfter": {}
+                }
+              }
+            }
+          }
+        }
+      },
+      "Notify_student": {
+        "type": "Scope",
+        "runAfter": {
+          "Process_registration": [
+            "Succeeded"
+          ]
+        },
+        "actions": {
+          "SendNotification": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@{parameters('functionBaseUrl')}/SendNotification",
+              "headers": {
+                "Content-Type": "application/json",
+                "x-functions-key": "@parameters('functionKey')"
+              },
+              "body": {
+                "registrationId": "@body('ParseRequest')?['registrationId']"
+              },
+              "retryPolicy": {
+                "type": "exponential",
+                "count": 3,
+                "interval": "PT5S",
+                "minimumInterval": "PT5S",
+                "maximumInterval": "PT1M"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      },
+      "Catch_notification_failure": {
+        "type": "Scope",
+        "runAfter": {
+          "Notify_student": [
+            "Failed",
+            "TimedOut"
+          ]
+        },
+        "actions": {
+          "MarkFailed_notification": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@{parameters('functionBaseUrl')}/MarkFailed",
+              "headers": {
+                "Content-Type": "application/json",
+                "x-functions-key": "@parameters('functionKey')"
+              },
+              "body": {
+                "registrationId": "@body('ParseRequest')?['registrationId']",
+                "stage": "NOTIFICATION",
+                "errorMessage": "@{coalesce(body('SendNotification')?['message'], 'Notification failed')}"
+              },
+              "retryPolicy": {
+                "type": "exponential",
+                "count": 3,
+                "interval": "PT5S",
+                "minimumInterval": "PT5S",
+                "maximumInterval": "PT1M"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      },
+      "Catch_processing_failure": {
+        "type": "Scope",
+        "runAfter": {
+          "Process_registration": [
+            "Failed",
+            "TimedOut"
+          ]
+        },
+        "actions": {
+          "Find_failed_step": {
+            "type": "Query",
+            "runAfter": {},
+            "inputs": {
+              "from": "@result('Process_registration')",
+              "where": "@equals(item()?['status'], 'Failed')"
+            }
+          },
+          "MarkFailed_processing": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@{parameters('functionBaseUrl')}/MarkFailed",
+              "headers": {
+                "Content-Type": "application/json",
+                "x-functions-key": "@parameters('functionKey')"
+              },
+              "body": {
+                "registrationId": "@body('ParseRequest')?['registrationId']",
+                "stage": "@{coalesce(first(body('Find_failed_step'))?['name'], 'Process_registration')}",
+                "errorMessage": "@{coalesce(first(body('Find_failed_step'))?['error']?['message'], 'Processing failed')}"
+              },
+              "retryPolicy": {
+                "type": "exponential",
+                "count": 3,
+                "interval": "PT5S",
+                "minimumInterval": "PT5S",
+                "maximumInterval": "PT1M"
+              }
+            },
+            "runAfter": {
+              "Find_failed_step": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Terminate_failed": {
+            "type": "Terminate",
+            "runAfter": {
+              "MarkFailed_processing": [
+                "Succeeded",
+                "Failed"
+              ]
+            },
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "RegistrationFailed",
+                "message": "Registration processing failed; recorded as FAILED in the database."
+              }
+            }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "parameters": {}
+}
