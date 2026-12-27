@@ -211,6 +211,10 @@ T9, where `CheckTuition` failed twice before it worked:
 
 ![Retry history in T9](docs/screenshots/t9-retry-history.png)
 
+Application Insights shows the same failures from the function side. I ran the test set twice with the simulated failures, so it lists 8 failed calls: 4 temporary (503) and 4 permanent (422).
+
+![Failed calls in Application Insights](docs/screenshots/application-insights-failures.png)
+
 ## Architecture and Scalability Questions
 
 ### 1. Workflow selection

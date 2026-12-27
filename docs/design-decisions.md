@@ -1,4 +1,4 @@
-# Design Decisions (draft)
+# Design Decisions
 
 | # | Topic | Decision |
 |---|---|---|
