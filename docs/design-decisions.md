@@ -12,5 +12,5 @@
 | 8 | Notification failure | Retried; then NotificationStatus = FAILED, registration kept, workflow succeeds, no re-commit |
 | 9 | Report period | Active semester, cumulative; empty data still produces a report with zeros |
 | 10 | Stored vs calculated | Capacity stored (EnrolledCount, atomic update); credits calculated from enrolments |
-| 11 | Retries | 3 attempts, exponential backoff (2s, 4s, 8s) for transient errors |
+| 11 | Retries | 3 attempts, exponential backoff starting at 5s (the Logic Apps minimum), capped at 1 minute, for transient errors |
 | 12 | Drops / changes | Out of scope (known limitation) |

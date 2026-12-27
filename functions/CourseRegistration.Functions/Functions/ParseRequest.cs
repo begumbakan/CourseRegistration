@@ -183,6 +183,7 @@ public class ParseRequest(ILogger<ParseRequest> logger)
     /// Inserts the request as PROCESSING, or detects that it was already received.
     /// - New RegistrationId                -> inserted, not a duplicate
     /// - Exists as FAILED                  -> reset to PROCESSING and processed again (resubmission after a failure)
+    /// - Same run, still PROCESSING        -> our own retry after a lost response, so processing continues
     /// - Exists with any other status      -> duplicate, nothing is changed
     /// The INSERT relies on the primary key, so two simultaneous uploads of the same
     /// request cannot both be processed.
@@ -209,8 +210,10 @@ public class ParseRequest(ILogger<ParseRequest> logger)
             }
             catch (SqlException ex) when (ex.Number is 2627 or 2601)
             {
-                // Another execution inserted the same RegistrationId a moment ago.
-                return (true, "PROCESSING");
+                // Inserted a moment ago, by another run or by an earlier attempt of this one.
+                return await IsOwnRetryAsync(connection, registrationId, workflowRunId)
+                    ? (false, null)
+                    : (true, "PROCESSING");
             }
         }
 
@@ -229,6 +232,24 @@ public class ParseRequest(ILogger<ParseRequest> logger)
             return reset == 1 ? (false, null) : (true, "PROCESSING");
         }
 
-        return (true, existingStatus);
+        return await IsOwnRetryAsync(connection, registrationId, workflowRunId)
+            ? (false, null)
+            : (true, existingStatus);
     }
+
+    /// <summary>
+    /// True if this workflow run already recorded the request and is still processing it.
+    /// Without this check, a retry after a lost response would look like a duplicate
+    /// and the request would stay in PROCESSING.
+    /// </summary>
+    private static async Task<bool> IsOwnRetryAsync(
+        SqlConnection connection, string registrationId, string? workflowRunId) =>
+        await connection.ExecuteScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM RegistrationRequests
+             WHERE RegistrationId = @registrationId
+               AND WorkflowRunId = @workflowRunId
+               AND Status = 'PROCESSING';
+            """,
+            new { registrationId, workflowRunId }) > 0;
 }
