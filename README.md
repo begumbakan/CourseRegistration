@@ -99,6 +99,14 @@ If the notification fails -> MarkFailed (notification only), registration is kep
 
 I first planned to start the retries after 2 seconds, but Logic Apps does not allow less than 5, so I changed it.
 
+This is a finished run. The check marks show the path it took, the grey symbols are steps that were not needed.
+
+<img src="docs/screenshots/registration-workflow-full.png" alt="Finished run of the registration workflow" width="420">
+
+The Event Grid subscription with its filters:
+
+![Event Grid subscription](docs/screenshots/event-grid-subscription.png)
+
 ### Reporting workflow
 
 ```
@@ -106,6 +114,14 @@ Every 5 minutes -> BuildReport -> Data consistent?  no -> run ends as Failed
 ```
 
 The report contains the number of processed, approved, partially approved and rejected requests, the enrolled students, remaining seats and occupancy of every section, the full sections, and the generation time. I also added a check that compares the stored seat counts with the real enrolments. If they are different, the run fails, so I would notice the problem.
+
+The workflow runs by itself. I turned the schedule off between 11:09 and 11:29.
+
+![Automatic runs of the reporting workflow](docs/screenshots/reporting-run-history.png)
+
+A generated report:
+
+![Generated report](docs/screenshots/report-content.png)
 
 ## Database
 
@@ -186,6 +202,14 @@ I ran all the scenarios from T1 to T13 on the deployed system and they passed. I
 - **The database** keeps the final status and reason of every request.
 
 For example, in T10 I can see in the run history that `CommitRegistration` failed with HTTP 422. The request was then marked as `FAILED` and no seat was taken.
+
+T10 in the run history, with the failed step and the catch branch:
+
+![Permanent failure in T10](docs/screenshots/t10-permanent-failure.png)
+
+T9, where `CheckTuition` failed twice before it worked:
+
+![Retry history in T9](docs/screenshots/t9-retry-history.png)
 
 ## Architecture and Scalability Questions
 
