@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace CourseRegistration.Functions.Models;
 
 /// <summary>Input for BuildReport. Semester is optional; the active semester is used if empty.</summary>
-public record BuildReportInput(string? Semester);
+public record BuildReportInput(string? Semester, bool Store = false);
 
 /// <summary>One course section in the report.</summary>
 public class SectionReportRow

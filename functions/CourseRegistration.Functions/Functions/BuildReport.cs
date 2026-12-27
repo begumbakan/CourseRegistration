@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Azure.Storage.Blobs;
 using CourseRegistration.Functions.Infrastructure;
 using CourseRegistration.Functions.Models;
 using Dapper;
@@ -127,6 +129,15 @@ public class BuildReport(ILogger<BuildReport> logger)
                 dataConsistency = new { ok = mismatches.Count == 0, mismatches },
                 blobName = $"{semester}/report-{stamp}.json"
             };
+
+            // Store the report in the "reports" container when called by the reporting workflow
+            if (input.Store)
+            {
+                var container = new BlobContainerClient(
+                    Environment.GetEnvironmentVariable("StorageConnectionString"), "reports");
+                var json = JsonSerializer.Serialize(report, new JsonSerializerOptions(HttpJson.Options) { WriteIndented = true });
+                await container.GetBlobClient(report.blobName).UploadAsync(BinaryData.FromString(json), overwrite: true);
+            }
 
             logger.LogInformation(
                 "Report for {Semester}: processed={Processed}, full sections={Full}, consistent={Ok}",
